@@ -1,5 +1,6 @@
 import numpy as np
 from . import enmap, utils, wcsutils, curvedsky, multimap
+from scipy import sparse
 
 # Note on units:
 #  The current version uses "pix" normalization. With flat-sky
@@ -486,6 +487,77 @@ class HaarTransform:
 		for i in range(1, wave.nmap):
 			off  = enmap.get_downgrade_offset(*wave.geometries[i], 2, self.ref)
 			omap = wave.maps[i] + enmap.upgrade(omap, 2, off=off, inclusive=True, oshape=wave.geometries[i].shape)
+		return omap
+
+# Haar wavelets can easily result in discontinuities when used for weighting. It would
+# be nice to have something almost as simple that doesn't have that problem. How about
+# a bilinear version?
+#
+# +-------+-------+-------+-------+
+# |       |       |       |       |
+# |  a11  |  a12  |  b11  |  b12  |
+# |       |       |       |       |
+# +-------A-------+-------B-------+
+# |       |       |       |       |
+# |  a21  |  a22  |  b21  |  b22  |
+# |       |       |       |       |
+# +-------+-------+-------+-------+
+# |       |       |       |       |
+# |  c11  |  c12  |  d11  |  d12  |
+# |       |       |       |       |
+# +-------C-------+-------D-------+
+# |       |       |       |       |
+# |  c21  |  c22  |  d21  |  d22  |
+# |       |       |       |       |
+# +-------+-------+-------+-------+
+#
+# A high-res pixel with high-res pix-coordinates [y,x] has
+# low-res pix-coordinates {Y,X} = {(y+0.5)/2-0.5,(x+0.5)/2-0.5)} = {y/2-0.25,x/2-0.25}
+# The left-side low-res pixel is then iY = floor(Y). For even and odd pixels we get
+# iY = y/2-1 and iY = (y-1)/2, leaving a residual of rY = 0.75 and 0.25 respectively.
+# The 1d interpolation matrix is thus
+#
+#
+# P1 = [0.75               0.25]
+#      [0.75 0.25       .      ]
+#      [0.25 0.75       .      ]
+#      [     0.75 0.25  .      ]
+#      [         ...           ]
+#      [0.25               0.75]
+#
+# where I've assumed periodic boundary conditions
+#
+# The "binnning" operation involves inverting this matrix, which is similar to tri-diagonal,
+# but with a steeper slope. Looks like it needs to be implemented manually
+
+# Turns out this implementation is slightly *slower* than my standard wavelets. The sparse linear
+# algebra isn't fast enough. Probably much faster to write a specialized operator in
+# low-level code and solve it with CG.
+
+class LinintTransform:
+	"""Like HaarTransform, but with linear interpolation instead of nearest neighbor"""
+	def __init__(self, nlevel, cum=False):
+		"""Initialize the LinintTransform.
+		* nlevel: The number of wavelets to compute. Each level halves the map resolution."""
+		self.nlevel = nlevel
+		self.cum    = cum
+	def map2wave(self, map):
+		"""Transform from an enmap map[...,ny,nx] to a multimap of wavelet coefficients,
+		which is effectively a group of enmaps with the same pre-dimensions but varying shape."""
+		omaps = []
+		for i in range(self.nlevel):
+			down = enmap.downgrade_lin2x(map)
+			if self.cum: omaps.append(map)
+			else: omaps.append(map-enmap.upgrade_lin2x(down, oshape=map.shape))
+			map  = down
+		omaps.append(map)
+		return multimap.multimap(omaps[::-1])
+	def wave2map(self, wave):
+		"""Transform from the wavelet coefficients wave (multimap), to the corresponding enmap."""
+		if self.cum: return wave.maps[-1]
+		omap = wave.maps[0].copy()
+		for i in range(1, wave.nmap):
+			omap = wave.maps[i] + enmap.upgrade_lin2x(omap, oshape=wave.geometries[i].shape)
 		return omap
 
 ####### Helper functions #######

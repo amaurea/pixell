@@ -300,7 +300,7 @@ def define_arg_parser(nodefault=False):
 	add_argument("--font", type=str, default=cgrid.default_font, help="The font to use for all text in the plot. Can be Roboto-Regular.ttf (the default) or DejaVuSerif.ttf, which come with pixell and can also be selected with sans and serif, the name of an installed font, or the path to a font file.")
 	add_argument("--font-size", type=int, default=20, help="Font size to use for text.")
 	add_argument("--font-color", type=str, default="000000", help="Font color to use for text.")
-	add_argument("--background", type=str, default=None, help="Background color of the plot as rrggbb or rrggbbaa hex digits or a color name (e.g. ffffff or white). The default is a transparent background. Formats without transparency, such as jpeg, get a white background unless another one is given.")
+	add_argument("-B", "--background", type=str, default=None, help="Background color of the plot as rrggbb or rrggbbaa hex digits or a color name (e.g. ffffff or white). The default is a transparent background. Formats without transparency, such as jpeg, get a white background unless another one is given.")
 	add_argument("-D", "--driver", type=str, default="pil", help="The driver to use for plotting. Can be pil (the default) or mpl. pil cleanly maps input pixels to output pixels, and has better coordiante system support, but doesn't have as pretty grid lines or axis labels.")
 	add_argument("--mpl-dpi", type=float, default=75, help="The resolution to use for the mpl driver.")
 	add_argument("--mpl-pad", type=float, default=1.6, help="The padding to use for the mpl driver.")

@@ -2081,6 +2081,18 @@ def upgrade(emap, factor, off=None, oshape=None, inclusive=False):
 		omap.wcs.wcs.crpix[j] += 0.5 + off[1-j]
 	return omap
 
+def downgrade_lin2x(map):
+	"""Bilinear downgrade by a factor of 2"""
+	omap   = utils.downgrade_lin2x(map, axes=(-2,-1))
+	_, wcs = downgrade_geometry(map.shape, map.wcs, 2)
+	return ndmap(omap, wcs)
+
+def upgrade_lin2x(map, oshape=None):
+	"""Bilinear upgrade by a factor of 2"""
+	omap   = utils.upgrade_lin2x(map, axes=(-2,-1), oshape=oshape)
+	_, wcs = upgrade_geometry(map.shape, map.wcs, 2)
+	return ndmap(omap, wcs)
+
 def downgrade_geometry(shape, wcs, factor):
 	"""Returns the oshape, owcs corresponding to a map with geometry
 	shape, wcs that has been downgraded by the given factor. Similar

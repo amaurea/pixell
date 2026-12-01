@@ -2534,6 +2534,59 @@ def block_expand(a, bsize, osize, axis=-1, off=0, op="nearest", inclusive=True):
 	else:
 		raise ValueError("Unrecognized operation '%s'" % op)
 
+def upgrade_lin2x(map, axes=-1, oshape=None):
+	"""Upgrade array `map` by a factor of 2 along the given axis,
+	using linear interpolation."""
+	from scipy import sparse
+	axes = astuple(axes)
+	if oshape is None:
+		oshape = list(map.shape)
+		for ax in axes: oshape[ax] *= 2
+	for ax in axes:
+		wmap  = np.moveaxis(map, ax, 0)
+		shape = wmap.shape
+		wmap  = wmap.reshape(wmap.shape[0], -1)
+		P     = pmat_lin2x(oshape[ax])
+		womap = P.dot(wmap)
+		womap = womap.reshape(womap.shape[:1]+shape[1:])
+		map   = np.moveaxis(womap, 0, ax)
+	return map
+
+def downgrade_lin2x(map, axes=-1):
+	"""Downgrade array `map` by a factor of 2 along the given axis,
+	in a way compatible with upgrade_lin2x"""
+	from scipy import sparse
+	axes = astuple(axes)
+	for ax in axes:
+		wmap  = np.moveaxis(map, ax, 0)
+		shape = wmap.shape
+		wmap  = wmap.reshape(wmap.shape[0], -1)
+		P     = pmat_lin2x(wmap.shape[0])
+		womap = sparse.linalg.spsolve(P.T.dot(P), P.T.dot(wmap))
+		womap = womap.reshape(womap.shape[:1]+shape[1:])
+		map   = np.moveaxis(womap, 0, ax)
+	return map
+
+def pmat_lin2x(n, dtype=np.float64):
+	"""Build a sparse matrix representing 2x upscaling using 1d linear
+	interpolation, from (n+1)//2 points to n points."""
+	from scipy import sparse
+	nout  = (n+1)//2
+	ifull = np.arange(n)
+	ipre  = (ifull-1)//2
+	ipost = ipre+1
+	# Wrapping
+	ipre[0] += nout
+	ipost[-1] %= nout
+	r     = np.zeros(n, dtype=dtype)
+	r[0::2] = 0.25
+	r[1::2] = 0.75
+	mat = sparse.csr_array((
+		np.concatenate([r,1-r]),
+		(np.concatenate([ifull,ifull]), np.concatenate([ipre,ipost])),
+	), shape=(n, nout), dtype=dtype)
+	return mat
+
 def ctime2date(timestamp, tzone=0, fmt="%Y-%m-%d"):
 	return datetime.datetime.utcfromtimestamp(timestamp+tzone*3600).strftime(fmt)
 
